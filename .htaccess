@@ -7,6 +7,12 @@ Options -Indexes
     AddType image/png .png
 </IfModule>
 
+<FilesMatch "\.(html|css|js)$">
+    <IfModule mod_headers.c>
+        Header set Cache-Control "no-cache, must-revalidate"
+    </IfModule>
+</FilesMatch>
+
 <FilesMatch "\.(json|png|wav)$">
     <IfModule mod_headers.c>
         Header set Cache-Control "public, max-age=3600"

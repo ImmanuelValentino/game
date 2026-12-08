@@ -5,7 +5,7 @@
 
   class MobileControls {
     constructor() {
-      this.autoDetected = C.detectMobileDevice();
+      this.autoDetected = typeof C.detectMobileDevice === "function" ? C.detectMobileDevice() : false;
       this.manualMode = null; // null | "mobile" | "desktop"
       this.isTouchMode = this.autoDetected;
 
@@ -28,7 +28,7 @@
     }
 
     refreshDetection() {
-      this.autoDetected = C.detectMobileDevice();
+      this.autoDetected = typeof C.detectMobileDevice === "function" ? C.detectMobileDevice() : false;
       if (this.manualMode === null) {
         this.isTouchMode = this.autoDetected;
       } else {
