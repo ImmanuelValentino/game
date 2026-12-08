@@ -4,6 +4,7 @@
   const C = global.OakhavenConfig;
   const Assets = global.OakhavenAssets;
   const AudioMgr = global.OakhavenAudio;
+  const Mobile = global.OakhavenMobile;
 
   class AshParticleOverlay {
     constructor(count, viewW, viewH) {
@@ -54,8 +55,8 @@
     }
 
     _getButtons(viewW, viewH) {
-      const bx = Math.max(48, Math.floor(viewW * 0.08));
-      const bw = 310;
+      const bx = Math.max(24, Math.floor(viewW * 0.08));
+      const bw = Math.min(310, viewW - bx * 2);
       const bh = 46;
       const startY = Math.floor(viewH * 0.56);
       const btns = [];
@@ -66,12 +67,19 @@
         rect: { x: bx, y: startY + 58, w: bw, h: bh },
         enabled: this.hasSave,
       });
-      btns.push({ action: "controls", label: "Panduan Kontrol [H]", rect: { x: bx, y: startY + 116, w: bw, h: bh }, enabled: true });
+      btns.push({ action: "controls", label: Mobile && Mobile.isTouchMode ? "Panduan Kontrol HP" : "Panduan Kontrol [H]", rect: { x: bx, y: startY + 116, w: bw, h: bh }, enabled: true });
       return btns;
     }
 
     _getFullscreenButton(viewW) {
-      return { x: viewW - 196, y: 20, w: 176, h: 38 };
+      return { x: viewW - 184, y: 20, w: 164, h: 38 };
+    }
+
+    _getModeButton(viewW) {
+      if (viewW < 700) {
+        return { x: viewW - 184, y: 66, w: 164, h: 34 };
+      }
+      return { x: viewW - 358, y: 20, w: 164, h: 38 };
     }
 
     update(dt, viewW, viewH) {
@@ -86,6 +94,10 @@
       if (C.pointInRect(lx, ly, this._getFullscreenButton(viewW))) {
         AudioMgr.playSound("accept");
         return "toggle_fullscreen";
+      }
+      if (C.pointInRect(lx, ly, this._getModeButton(viewW))) {
+        AudioMgr.playSound("accept");
+        return "toggle_device_mode";
       }
       for (const b of this._getButtons(viewW, viewH)) {
         if (C.pointInRect(lx, ly, b.rect) && b.enabled) {
@@ -133,20 +145,30 @@
 
       this.ash.draw(ctx);
 
-      const bx = Math.max(48, Math.floor(viewW * 0.08));
+      const bx = Math.max(24, Math.floor(viewW * 0.08));
       const titleY = Math.max(44, Math.floor(viewH * 0.14));
+      const compactTitle = viewW < 740;
 
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.font = C.font(52, { bold: true });
+      ctx.font = C.font(compactTitle ? 38 : 52, { bold: true });
       C.drawOutlinedText(ctx, "Ashes of Oakhaven", bx, titleY, C.COLOR_GOLD, "#120a08", "left");
 
-      ctx.font = C.font(24, { bold: true });
-      C.drawOutlinedText(ctx, "The Hollow Crown  —  2D Action RPG", bx + 3, titleY + 62, C.COLOR_WHITE, "#120a08", "left");
+      ctx.font = C.font(compactTitle ? 19 : 24, { bold: true });
+      C.drawOutlinedText(ctx, "The Hollow Crown  —  2D Action RPG", bx + 3, titleY + (compactTitle ? 48 : 62), C.COLOR_WHITE, "#120a08", "left");
 
-      ctx.font = C.font(13);
+      ctx.font = C.font(12);
       ctx.fillStyle = C.COLOR_TEXT_MUTED;
-      ctx.fillText("Aplikasi Perancangan Program Game — Kelompok 1 (Pure Web + PHP 7.2 Edition)", bx + 3, titleY + 98);
+      ctx.fillText("Aplikasi Perancangan Program Game — Kelompok 1 (Pure Web + PHP 7.2 Edition)", bx + 3, titleY + (compactTitle ? 78 : 98));
+
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
+      ctx.font = C.font(12, { bold: true });
+      ctx.fillStyle = touchMode ? "#78e6b4" : C.COLOR_TEXT_ACCENT;
+      ctx.fillText(
+        touchMode ? "Terdeteksi Perangkat: HP / Layar Sentuh (Analog & Tombol Sentuh Aktif)" : "Terdeteksi Perangkat: Laptop / Desktop (Keyboard & Mouse)",
+        bx + 3,
+        titleY + (compactTitle ? 100 : 122)
+      );
 
       for (const b of this._getButtons(viewW, viewH)) {
         const hover = C.pointInRect(mx, my, b.rect) && b.enabled;
@@ -163,18 +185,26 @@
 
       const fsRect = this._getFullscreenButton(viewW);
       const fsHover = C.pointInRect(mx, my, fsRect);
-      const fsLabel = isFullscreen ? "Ukuran Normal [F11]" : "Layar Penuh [F11]";
+      const fsLabel = isFullscreen ? "Ukuran Normal" : "Layar Penuh [F11]";
       C.drawRoundedRect(ctx, fsRect.x, fsRect.y, fsRect.w, fsRect.h, 8, fsHover ? "rgba(165, 115, 35, 0.92)" : "rgba(24, 28, 42, 0.85)", C.COLOR_GOLD, 2);
-      ctx.font = C.font(13, { bold: true });
+      ctx.font = C.font(12, { bold: true });
       ctx.fillStyle = fsHover ? "#0f0f14" : C.COLOR_WHITE;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(fsLabel, fsRect.x + fsRect.w / 2, fsRect.y + fsRect.h / 2);
 
+      const modeRect = this._getModeButton(viewW);
+      const modeHover = C.pointInRect(mx, my, modeRect);
+      const modeLabel = Mobile ? Mobile.getModeLabel() : "Mode: Laptop";
+      C.drawRoundedRect(ctx, modeRect.x, modeRect.y, modeRect.w, modeRect.h, 8, modeHover ? "rgba(165, 115, 35, 0.92)" : "rgba(24, 34, 48, 0.88)", touchMode ? "#78e6b4" : C.COLOR_TEXT_ACCENT, 2);
+      ctx.font = C.font(12, { bold: true });
+      ctx.fillStyle = modeHover ? "#0f0f14" : C.COLOR_WHITE;
+      ctx.fillText(modeLabel, modeRect.x + modeRect.w / 2, modeRect.y + modeRect.h / 2);
+
       if (this.showControls) {
         ctx.fillStyle = "rgba(0, 0, 0, 0.78)";
         ctx.fillRect(0, 0, viewW, viewH);
-        const pw = Math.min(600, viewW - 40);
+        const pw = Math.min(600, viewW - 36);
         const ph = Math.min(430, viewH - 40);
         const px = Math.floor((viewW - pw) / 2);
         const py = Math.floor((viewH - ph) / 2);
@@ -184,30 +214,40 @@
         ctx.textBaseline = "top";
         ctx.font = C.font(20, { bold: true });
         ctx.fillStyle = C.COLOR_GOLD;
-        ctx.fillText("PANDUAN KONTROL OAKHAVEN", px + 28, py + 22);
+        ctx.fillText("PANDUAN KONTROL OAKHAVEN", px + 24, py + 22);
 
-        const lines = [
-          ["WASD / Panah", "Bergerak 8 arah (Top-Down)"],
-          ["Shift Kiri (Tahan)", "Sprint (+40% Speed, konsumsi STA)"],
-          ["Spasi", "Dodge Roll (15 STA, i-frame & Perfect Dodge Slow-Mo)"],
-          ["Klik Kiri (LMB)", "Tebasan Pedang Ringan (5 STA)"],
-          ["Klik Kanan (RMB)", "Skill Berat Ash Cleave (30 STA)"],
-          ["E / B / 1-4 / TAB", "Interaksi / Tas / Item Hotbar / Minimap"],
-          ["F11 / Alt+Enter", "Toggle Layar Penuh / Ukuran Normal"],
-        ];
+        const lines = touchMode
+          ? [
+              ["Analog Kiri", "Geser ibu jari untuk bergerak bebas 8 arah / 360"],
+              ["Tarik >80% Tepi", "Auto-Sprint otomatis (+40% Speed)"],
+              ["Tombol SERANG", "Tebasan Pedang Ringan (Auto-Aim musuh, 5 STA)"],
+              ["Tombol SKILL", "Skill Berat Ash Cleave (30 STA)"],
+              ["Tombol DODGE", "Dodge Roll i-frame & Perfect Dodge Slow-Mo 1.5s"],
+              ["AKSI / Hotbar 1-4", "Bicara NPC & Portal / Pakai Potion & Boost"],
+              ["Tombol Atas", "Tas / Peta / Info / Suara / Layar Penuh"],
+            ]
+          : [
+              ["WASD / Panah", "Bergerak 8 arah (Top-Down)"],
+              ["Shift Kiri (Tahan)", "Sprint (+40% Speed, konsumsi STA)"],
+              ["Spasi", "Dodge Roll (15 STA, i-frame & Perfect Dodge Slow-Mo)"],
+              ["Klik Kiri (LMB)", "Tebasan Pedang Ringan (5 STA)"],
+              ["Klik Kanan (RMB)", "Skill Berat Ash Cleave (30 STA)"],
+              ["E / B / 1-4 / TAB", "Interaksi / Tas / Item Hotbar / Minimap"],
+              ["F11 / Alt+Enter", "Toggle Layar Penuh / Ukuran Normal"],
+            ];
         for (let i = 0; i < lines.length; i++) {
-          ctx.font = C.font(14, { bold: true });
+          ctx.font = C.font(13, { bold: true });
           ctx.fillStyle = C.COLOR_GOLD;
-          ctx.fillText(lines[i][0], px + 28, py + 72 + i * 38);
-          ctx.font = C.font(14);
+          ctx.fillText(lines[i][0], px + 24, py + 72 + i * 38);
+          ctx.font = C.font(13);
           ctx.fillStyle = C.COLOR_WHITE;
-          ctx.fillText(lines[i][1], px + 205, py + 72 + i * 38);
+          ctx.fillText(lines[i][1], px + (pw < 590 ? 165 : 205), py + 72 + i * 38);
         }
 
         ctx.font = C.font(12, { italic: true });
         ctx.fillStyle = C.COLOR_TEXT_MUTED;
         ctx.textAlign = "center";
-        ctx.fillText("[Klik atau tekan tombol apa saja untuk kembali]", px + pw / 2, py + ph - 32);
+        ctx.fillText(touchMode ? "[Ketuk layar untuk kembali]" : "[Klik atau tekan tombol apa saja untuk kembali]", px + pw / 2, py + ph - 32);
       }
     }
   }
@@ -274,13 +314,33 @@
       return null;
     }
 
+    _getPanelRect(viewW, viewH) {
+      const pw = Math.min(920, viewW - 36);
+      const dh = Math.min(148, Math.max(105, Math.round(viewH * 0.22)));
+      const ph = Math.min(310, viewH - dh - 70);
+      const totalH = dh + 14 + ph;
+      const px = Math.floor((viewW - pw) / 2);
+      const topY = Math.max(20, Math.floor((viewH - totalH) / 2));
+      const py = topY + dh + 14;
+      return { pw, dh, ph, px, topY, py };
+    }
+
+    _getSkipRect(viewW, viewH) {
+      const { px, py, pw } = this._getPanelRect(viewW, viewH);
+      return { x: px + pw - 108, y: py + 18, w: 84, h: 28 };
+    }
+
     handleKey(code) {
       if (code === "Escape") return "done";
       if (code === "Space" || code === "Enter") return this._next();
       return null;
     }
 
-    handleClick() {
+    handleClick(lx, ly, viewW, viewH) {
+      if (lx !== undefined && ly !== undefined && C.pointInRect(lx, ly, this._getSkipRect(viewW, viewH))) {
+        AudioMgr.playSound("accept");
+        return "done";
+      }
       return this._next();
     }
 
@@ -389,42 +449,45 @@
       this.ash.draw(ctx);
 
       const cur = this.slides[this.index];
-      const pw = Math.min(920, viewW - 60);
-      const dh = Math.min(148, Math.max(110, Math.round(viewH * 0.22)));
-      const ph = Math.min(310, viewH - dh - 70);
-      const totalH = dh + 14 + ph;
-      const px = Math.floor((viewW - pw) / 2);
-      const topY = Math.max(20, Math.floor((viewH - totalH) / 2));
+      const { pw, dh, ph, px, topY, py } = this._getPanelRect(viewW, viewH);
 
       this._drawStoryDiorama(ctx, px, topY, pw, dh);
 
-      const py = topY + dh + 14;
       ctx.save();
       ctx.globalAlpha = Math.min(1.0, this.slideTime / 0.25 + 0.35);
       C.drawRoundedRect(ctx, px, py, pw, ph, 14, C.COLOR_PANEL_BG, C.COLOR_GOLD, 2);
       ctx.restore();
 
+      const skipRect = this._getSkipRect(viewW, viewH);
+      C.drawRoundedRect(ctx, skipRect.x, skipRect.y, skipRect.w, skipRect.h, 6, "rgba(35, 42, 60, 0.9)", C.COLOR_PANEL_BORDER_LIGHT, 1);
+      ctx.font = C.font(11, { bold: true });
+      ctx.fillStyle = C.COLOR_WHITE;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Lewati >>", skipRect.x + skipRect.w / 2, skipRect.y + skipRect.h / 2);
+
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.font = C.font(21, { bold: true });
+      ctx.font = C.font(viewW < 720 ? 18 : 21, { bold: true });
       ctx.fillStyle = C.COLOR_GOLD;
-      ctx.fillText(cur.heading, px + 32, py + 24);
+      ctx.fillText(cur.heading, px + 26, py + 22);
 
       ctx.font = C.font(13, { italic: true });
       ctx.fillStyle = C.COLOR_TEXT_ACCENT;
-      ctx.fillText(cur.speaker, px + 32, py + 52);
+      ctx.fillText(cur.speaker, px + 26, py + 50);
 
       const shown = Math.floor(this.charIdx);
       const vis1 = cur.body1.slice(0, Math.min(cur.body1.length, shown));
       const vis2 = cur.body2.slice(0, Math.max(0, shown - cur.body1.length));
-      this._drawWrapped(ctx, vis1, px + 32, py + 84, pw - 64, C.font(15), C.COLOR_WHITE);
-      this._drawWrapped(ctx, vis2, px + 32, py + 166, pw - 64, C.font(14), "#d2d2e1");
+      this._drawWrapped(ctx, vis1, px + 26, py + 82, pw - 52, C.font(14), C.COLOR_WHITE);
+      this._drawWrapped(ctx, vis2, px + 26, py + 162, pw - 52, C.font(13), "#d2d2e1");
 
       const bob = Math.round(Math.sin(this.elapsed * 5.0) * 3);
       ctx.font = C.font(12, { italic: true });
       ctx.fillStyle = C.COLOR_TEXT_MUTED;
       ctx.textAlign = "right";
-      ctx.fillText(`Bab ${this.index + 1}/${this.slides.length}  |  [Klik / Spasi: Lanjut ->]  |  [ESC: Masuk ke Hub]`, px + pw - 28, py + ph - 32 + Math.floor(bob / 2));
+      const hintPrompt = Mobile && Mobile.isTouchMode ? "Ketuk Layar: Lanjut ->" : "Klik / Spasi: Lanjut ->  |  ESC: Lewati";
+      ctx.fillText(`Bab ${this.index + 1}/${this.slides.length}  |  [${hintPrompt}]`, px + pw - 24, py + ph - 30 + Math.floor(bob / 2));
     }
   }
 
@@ -451,7 +514,7 @@
     }
 
     _getLayout(viewW, viewH) {
-      const pw = Math.min(900, viewW - 60);
+      const pw = Math.min(900, viewW - 36);
       const ph = 480;
       const px = Math.floor((viewW - pw) / 2);
       const py = Math.max(24, Math.floor((viewH - 540) / 2));
@@ -459,19 +522,27 @@
     }
 
     _getChoiceRects(viewW, viewH) {
-      const { py } = this._getLayout(viewW, viewH);
+      const { px, py, pw } = this._getLayout(viewW, viewH);
+      if (pw < 660) {
+        const bw = pw - 60;
+        return [
+          { x: px + 30, y: py + 275, w: bw, h: 48 },
+          { x: px + 30, y: py + 335, w: bw, h: 48 },
+        ];
+      }
       return [
-        { x: Math.floor(viewW / 2 - 330), y: py + 310, w: 300, h: 56 },
-        { x: Math.floor(viewW / 2 + 30), y: py + 310, w: 300, h: 56 },
+        { x: Math.floor(viewW / 2 - 310), y: py + 310, w: 290, h: 56 },
+        { x: Math.floor(viewW / 2 + 20), y: py + 310, w: 290, h: 56 },
       ];
     }
 
     _getEndButtons(viewW, viewH) {
-      const { py, ph } = this._getLayout(viewW, viewH);
+      const { py, ph, pw } = this._getLayout(viewW, viewH);
       const by = py + ph + 16;
+      const bw = Math.min(240, Math.floor((pw - 30) / 2));
       return [
-        { x: Math.floor(viewW / 2 - 260), y: by, w: 240, h: 48 },
-        { x: Math.floor(viewW / 2 + 20), y: by, w: 240, h: 48 },
+        { x: Math.floor(viewW / 2 - bw - 12), y: by, w: bw, h: 48 },
+        { x: Math.floor(viewW / 2 + 12), y: by, w: bw, h: 48 },
       ];
     }
 

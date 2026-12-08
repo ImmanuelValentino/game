@@ -219,13 +219,39 @@
       };
     },
 
-    computeLogicalSize(winW, winH) {
+    detectMobileDevice() {
+      if (typeof window === "undefined") return false;
+      const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+      const uaMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+      const coarse = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+      const touchPts = (typeof navigator !== "undefined" && navigator.maxTouchPoints) || 0;
+      const minSide = Math.min(window.innerWidth || 1280, window.innerHeight || 720);
+      return uaMobile || (coarse && touchPts > 0) || (touchPts > 0 && minSide <= 720);
+    },
+
+    computeLogicalSize(winW, winH, isTouchMode) {
       const ww = Math.max(320, Math.round(winW));
       const wh = Math.max(240, Math.round(winH));
-      let viewH = Math.max(Config.MIN_VIEWPORT_HEIGHT, Math.min(Config.DEFAULT_HEIGHT, wh));
+      const portrait = wh > ww;
+      let minW = Config.MIN_VIEWPORT_WIDTH;
+      let minH = Config.MIN_VIEWPORT_HEIGHT;
+      let maxH = Config.DEFAULT_HEIGHT;
+
+      if (isTouchMode) {
+        if (portrait) {
+          minW = 640;
+          minH = 620;
+        } else {
+          minW = 780;
+          minH = 540;
+          maxH = 620;
+        }
+      }
+
+      let viewH = Math.max(minH, Math.min(maxH, wh));
       let viewW = Math.round(viewH * (ww / Math.max(1, wh)));
-      if (viewW < Config.MIN_VIEWPORT_WIDTH) {
-        viewW = Config.MIN_VIEWPORT_WIDTH;
+      if (viewW < minW) {
+        viewW = minW;
         viewH = Math.round(viewW * (wh / Math.max(1, ww)));
       }
       return [viewW, viewH];

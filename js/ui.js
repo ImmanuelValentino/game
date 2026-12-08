@@ -3,6 +3,8 @@
 
   const C = global.OakhavenConfig;
   const Assets = global.OakhavenAssets;
+  const AudioMgr = global.OakhavenAudio;
+  const Mobile = global.OakhavenMobile;
   const { RARITY_COLORS } = global.OakhavenInventory;
 
   class UIManager {
@@ -38,17 +40,33 @@
     }
 
     getHotbarGeometry(viewW, viewH) {
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
       const slotW = 46;
       const slotH = 46;
       const spacing = 8;
-      const dividerW = 14;
+      const dividerW = touchMode ? 0 : 14;
       const numItems = 4;
-      const numActions = 3;
+      const numActions = touchMode ? 0 : 3;
       const barW = 22 + (numItems + numActions) * slotW + (numItems + numActions - 1) * spacing + dividerW;
       const barH = 64;
       const barX = Math.floor((viewW - barW) / 2);
       const barY = viewH - barH - 16;
-      return { barX, barY, barW, barH, slotW, slotH, spacing, dividerW };
+      return { barX, barY, barW, barH, slotW, slotH, spacing, dividerW, touchMode };
+    }
+
+    getMinimapRect(viewW) {
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
+      const mmSize = touchMode ? 124 : 160;
+      const mmX = viewW - mmSize - 20;
+      const mmY = touchMode ? 124 : 112;
+      return { x: mmX, y: mmY, w: mmSize, h: mmSize, touchMode };
+    }
+
+    getInteractionPromptRect(viewW, viewH, nearbyNpc) {
+      if (!nearbyNpc) return null;
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
+      const py = touchMode ? viewH - 162 : viewH - 135;
+      return { x: Math.floor(viewW / 2 - 200), y: py, w: 400, h: 36 };
     }
 
     getHotbarItemRects(viewW, viewH) {
@@ -88,18 +106,22 @@
       };
     }
 
-    draw(ctx, viewW, viewH, player, combatMgr, questMgr, nearbyNpc, map, npcs, targets, inventory, currentMap) {
+    draw(ctx, viewW, viewH, player, combatMgr, questMgr, nearbyNpc, map, npcs, targets, inventory, currentMap, isFullscreen) {
       this._drawPlayerHud(ctx, player, viewW);
-      this._drawCurrency(ctx, viewW, player, currentMap);
+      this._drawCurrency(ctx, viewW, player, currentMap, isFullscreen);
       this._drawQuestTracker(ctx, viewW, questMgr);
       this._drawBossBar(ctx, viewW, targets);
       this._drawHotbar(ctx, viewW, viewH, player, combatMgr, inventory);
 
-      if (this.showTutorialCard && viewW >= 820) {
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
+      if (this.showTutorialCard && !touchMode && viewW >= 820) {
         this._drawTutorialCard(ctx, viewW, viewH);
       }
       if (this.showMinimap && map) {
         this._drawMinimap(ctx, viewW, player, map, npcs || [], targets || []);
+      }
+      if (touchMode && !player.is_dead) {
+        Mobile.drawControls(ctx, viewW, viewH, player, combatMgr, nearbyNpc);
       }
       if (nearbyNpc && !player.is_dead) {
         this._drawInteractionPrompt(ctx, viewW, viewH, nearbyNpc);
@@ -210,8 +232,8 @@
       }
     }
 
-    _drawCurrency(ctx, viewW, player, currentMap) {
-      const boxW = 300;
+    _drawCurrency(ctx, viewW, player, currentMap, isFullscreen) {
+      const boxW = viewW < 700 ? 280 : 300;
       const boxH = 44;
       const boxX = viewW - boxW - 20;
       const boxY = 20;
@@ -231,21 +253,31 @@
       };
 
       drawPill(boxX + 18, boxY + 22, C.COLOR_GOLD, `${player.gold} G`, C.COLOR_GOLD);
-      drawPill(boxX + 112, boxY + 22, C.COLOR_ASH, `${player.monster_ash} Ash`, C.COLOR_ASH);
-      drawPill(boxX + 208, boxY + 22, C.COLOR_TEXT_ACCENT, `${player.skill_points} SKL`, C.COLOR_TEXT_ACCENT);
+      drawPill(boxX + (viewW < 700 ? 102 : 112), boxY + 22, C.COLOR_ASH, `${player.monster_ash} Ash`, C.COLOR_ASH);
+      drawPill(boxX + (viewW < 700 ? 194 : 208), boxY + 22, C.COLOR_TEXT_ACCENT, `${player.skill_points} SKL`, C.COLOR_TEXT_ACCENT);
 
-      const hStr = "[F1]: Tutorial | [H]: Bantuan | [TAB]: Peta | [F11]: Layar";
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
       const locName = (C.STAGE_CONFIGS[currentMap] && C.STAGE_CONFIGS[currentMap].name) || currentMap;
-      ctx.font = C.font(11);
-      const hw = Math.max(ctx.measureText(hStr).width, ctx.measureText(locName).width) + 16;
-      C.drawRoundedRect(ctx, boxX + boxW - hw, boxY + boxH + 4, hw, 36, 6, "rgba(14, 16, 24, 0.78)", null);
+      if (touchMode) {
+        Mobile.drawUtilityBar(ctx, viewW, AudioMgr.muted, Boolean(isFullscreen));
+        ctx.font = C.font(10, { bold: true });
+        ctx.fillStyle = C.COLOR_TEXT_ACCENT;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.fillText(locName, boxX + boxW - 4, 105);
+      } else {
+        const hStr = "[F1]: Tutorial | [H]: Bantuan | [TAB]: Peta | [F11]: Layar";
+        ctx.font = C.font(11);
+        const hw = Math.max(ctx.measureText(hStr).width, ctx.measureText(locName).width) + 16;
+        C.drawRoundedRect(ctx, boxX + boxW - hw, boxY + boxH + 4, hw, 36, 6, "rgba(14, 16, 24, 0.78)", null);
 
-      ctx.textAlign = "right";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = C.COLOR_WHITE;
-      ctx.fillText(hStr, boxX + boxW - 6, boxY + boxH + 6);
-      ctx.fillStyle = C.COLOR_TEXT_ACCENT;
-      ctx.fillText(locName, boxX + boxW - 6, boxY + boxH + 22);
+        ctx.textAlign = "right";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = C.COLOR_WHITE;
+        ctx.fillText(hStr, boxX + boxW - 6, boxY + boxH + 6);
+        ctx.fillStyle = C.COLOR_TEXT_ACCENT;
+        ctx.fillText(locName, boxX + boxW - 6, boxY + boxH + 22);
+      }
     }
 
     _drawQuestTracker(ctx, viewW, questMgr) {
@@ -330,42 +362,44 @@
         ctx.fillText(e.key, sx + 4, sy + 3);
       }
 
-      const divX = g.barX + 11 + 4 * (g.slotW + g.spacing) - Math.floor(g.spacing / 2) + Math.floor(g.dividerW / 2);
-      ctx.beginPath();
-      ctx.moveTo(divX, g.barY + 12);
-      ctx.lineTo(divX, g.barY + g.barH - 12);
-      ctx.strokeStyle = "#55504b";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      const actionStartX = divX + Math.floor(g.dividerW / 2) + 4;
-      const actions = [
-        { key: "LMB", cd: combatMgr.attackCdTimer / combatMgr.attackCooldown, color: "#f0be32" },
-        { key: "RMB", cd: combatMgr.skillCdTimer / combatMgr.skillCooldown, color: "#e65028" },
-        { key: "Space", cd: player.roll_cd_timer / player.roll_cooldown, color: "#64aaff" },
-      ];
-      for (let j = 0; j < actions.length; j++) {
-        const a = actions[j];
-        const sx = actionStartX + j * (g.slotW + g.spacing);
-        const sy = g.barY + 9;
-        C.drawRoundedRect(ctx, sx, sy, g.slotW, g.slotH, 6, "#1e202d", "#3c4155", 1);
-
+      if (!g.touchMode) {
+        const divX = g.barX + 11 + 4 * (g.slotW + g.spacing) - Math.floor(g.spacing / 2) + Math.floor(g.dividerW / 2);
         ctx.beginPath();
-        ctx.arc(sx + g.slotW / 2, sy + g.slotH / 2 + 2, 11, 0, Math.PI * 2);
-        ctx.fillStyle = a.color;
-        ctx.fill();
+        ctx.moveTo(divX, g.barY + 12);
+        ctx.lineTo(divX, g.barY + g.barH - 12);
+        ctx.strokeStyle = "#55504b";
+        ctx.lineWidth = 2;
+        ctx.stroke();
 
-        if (a.cd > 0) {
-          const cdH = Math.round(g.slotW * Math.min(1.0, a.cd));
-          ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
-          ctx.fillRect(sx + 1, sy + g.slotH - cdH, g.slotW - 2, cdH);
+        const actionStartX = divX + Math.floor(g.dividerW / 2) + 4;
+        const actions = [
+          { key: "LMB", cd: combatMgr.attackCdTimer / combatMgr.attackCooldown, color: "#f0be32" },
+          { key: "RMB", cd: combatMgr.skillCdTimer / combatMgr.skillCooldown, color: "#e65028" },
+          { key: "Space", cd: player.roll_cd_timer / player.roll_cooldown, color: "#64aaff" },
+        ];
+        for (let j = 0; j < actions.length; j++) {
+          const a = actions[j];
+          const sx = actionStartX + j * (g.slotW + g.spacing);
+          const sy = g.barY + 9;
+          C.drawRoundedRect(ctx, sx, sy, g.slotW, g.slotH, 6, "#1e202d", "#3c4155", 1);
+
+          ctx.beginPath();
+          ctx.arc(sx + g.slotW / 2, sy + g.slotH / 2 + 2, 11, 0, Math.PI * 2);
+          ctx.fillStyle = a.color;
+          ctx.fill();
+
+          if (a.cd > 0) {
+            const cdH = Math.round(g.slotW * Math.min(1.0, a.cd));
+            ctx.fillStyle = "rgba(0, 0, 0, 0.68)";
+            ctx.fillRect(sx + 1, sy + g.slotH - cdH, g.slotW - 2, cdH);
+          }
+
+          ctx.font = C.font(10, { bold: true });
+          ctx.fillStyle = C.COLOR_GOLD;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText(a.key, sx + 4, sy + 3);
         }
-
-        ctx.font = C.font(10, { bold: true });
-        ctx.fillStyle = C.COLOR_GOLD;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillText(a.key, sx + 4, sy + 3);
       }
     }
 
@@ -457,9 +491,10 @@
     }
 
     _drawMinimap(ctx, viewW, player, map, npcs, targets) {
-      const mmSize = 160;
-      const mmX = viewW - mmSize - 20;
-      const mmY = 112;
+      const mmRect = this.getMinimapRect(viewW);
+      const mmSize = mmRect.w;
+      const mmX = mmRect.x;
+      const mmY = mmRect.y;
 
       C.drawRoundedRect(ctx, mmX, mmY, mmSize, mmSize, 4, "rgba(16, 18, 26, 0.85)", C.COLOR_PANEL_BORDER_LIGHT, 2);
 
@@ -534,28 +569,61 @@
       else if (hasEnemy) legendItems.push(["enemy", "Musuh"]);
 
       if (legendItems.length > 0) {
-        const rowH = 15;
-        const legH = legendItems.length * rowH + 10;
-        const legY = mmY + mmSize + 6;
-        C.drawRoundedRect(ctx, mmX, legY, mmSize, legH, 6, "rgba(16, 18, 26, 0.8)", C.COLOR_PANEL_BORDER, 1);
-        ctx.font = C.font(10);
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        for (let i = 0; i < legendItems.length; i++) {
-          const [rk, rtxt] = legendItems[i];
-          const ly = legY + 11 + i * rowH;
-          if (rk === "boss") {
-            C.drawRoundedRect(ctx, mmX + 9, ly - 4, 8, 8, 1, "#ff3741", C.COLOR_GOLD, 1);
-          } else if (rk === "enemy") {
-            ctx.beginPath();
-            ctx.arc(mmX + 13, ly, 3, 0, Math.PI * 2);
-            ctx.fillStyle = "#dc5f5f";
-            ctx.fill();
-          } else {
-            this._drawMinimapIcon(ctx, rk, mmX + 13, ly);
+        const touchMode = mmRect.touchMode;
+        const legY = mmY + mmSize + 4;
+        if (touchMode) {
+          const cols = 2;
+          const legW = 166;
+          const legX = mmX + mmSize - legW;
+          const rowH = 14;
+          const rowsCount = Math.ceil(legendItems.length / cols);
+          const legH = rowsCount * rowH + 8;
+          C.drawRoundedRect(ctx, legX, legY, legW, legH, 6, "rgba(16, 18, 26, 0.82)", C.COLOR_PANEL_BORDER, 1);
+          ctx.font = C.font(9);
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          for (let i = 0; i < legendItems.length; i++) {
+            const [rk, rtxt] = legendItems[i];
+            const c = i % cols;
+            const r = Math.floor(i / cols);
+            const ix = legX + 11 + c * 82;
+            const ly = legY + 10 + r * rowH;
+            if (rk === "boss") {
+              C.drawRoundedRect(ctx, ix - 4, ly - 4, 7, 7, 1, "#ff3741", C.COLOR_GOLD, 1);
+            } else if (rk === "enemy") {
+              ctx.beginPath();
+              ctx.arc(ix, ly, 2.5, 0, Math.PI * 2);
+              ctx.fillStyle = "#dc5f5f";
+              ctx.fill();
+            } else {
+              this._drawMinimapIcon(ctx, rk, ix, ly);
+            }
+            ctx.fillStyle = C.COLOR_WHITE;
+            ctx.fillText(rtxt.replace(" (+HP)", ""), ix + 9, ly);
           }
-          ctx.fillStyle = C.COLOR_WHITE;
-          ctx.fillText(rtxt, mmX + 26, ly);
+        } else {
+          const rowH = 15;
+          const legH = legendItems.length * rowH + 10;
+          C.drawRoundedRect(ctx, mmX, legY + 2, mmSize, legH, 6, "rgba(16, 18, 26, 0.8)", C.COLOR_PANEL_BORDER, 1);
+          ctx.font = C.font(10);
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          for (let i = 0; i < legendItems.length; i++) {
+            const [rk, rtxt] = legendItems[i];
+            const ly = legY + 13 + i * rowH;
+            if (rk === "boss") {
+              C.drawRoundedRect(ctx, mmX + 9, ly - 4, 8, 8, 1, "#ff3741", C.COLOR_GOLD, 1);
+            } else if (rk === "enemy") {
+              ctx.beginPath();
+              ctx.arc(mmX + 13, ly, 3, 0, Math.PI * 2);
+              ctx.fillStyle = "#dc5f5f";
+              ctx.fill();
+            } else {
+              this._drawMinimapIcon(ctx, rk, mmX + 13, ly);
+            }
+            ctx.fillStyle = C.COLOR_WHITE;
+            ctx.fillText(rtxt, mmX + 26, ly);
+          }
         }
       }
     }
@@ -592,17 +660,18 @@
     }
 
     _drawInteractionPrompt(ctx, viewW, viewH, nearbyNpc) {
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
       let str = "";
       if (nearbyNpc.map_role === "white_fire") str = "Api Putih: Berdiri di dalam aura untuk regenerasi HP";
-      else if (nearbyNpc.target_map) str = `[E] ${nearbyNpc.name}`;
-      else if (nearbyNpc.name === "Api Unggun Oakhaven") str = "[E] Istirahat & Simpan Game";
-      else str = `[E] Bicara dengan ${nearbyNpc.name}`;
+      else if (nearbyNpc.target_map) str = `${touchMode ? "Ketuk [AKSI]" : "[E]"} ${nearbyNpc.name}`;
+      else if (nearbyNpc.name === "Api Unggun Oakhaven") str = `${touchMode ? "Ketuk [AKSI]" : "[E]"} Istirahat & Simpan Game`;
+      else str = `${touchMode ? "Ketuk [AKSI]" : "[E]"} Bicara dengan ${nearbyNpc.name}`;
 
       ctx.font = C.font(14, { bold: true });
-      const pw = ctx.measureText(str).width + 32;
+      const pw = Math.min(viewW - 40, ctx.measureText(str).width + 32);
       const ph = 36;
       const px = Math.floor((viewW - pw) / 2);
-      const py = viewH - 135;
+      const py = touchMode ? viewH - 162 : viewH - 135;
 
       C.drawRoundedRect(ctx, px, py, pw, ph, 8, "rgba(18, 20, 28, 0.88)", C.COLOR_GOLD, 2);
       ctx.fillStyle = C.COLOR_GOLD;
@@ -612,8 +681,8 @@
     }
 
     _drawNotification(ctx, viewW) {
-      ctx.font = C.font(16, { bold: true });
-      const nw = ctx.measureText(this.notificationText).width + 40;
+      ctx.font = C.font(15, { bold: true });
+      const nw = Math.min(viewW - 24, ctx.measureText(this.notificationText).width + 40);
       const nh = 40;
       const nx = Math.floor((viewW - nw) / 2);
       const ny = 98;
@@ -643,42 +712,55 @@
       ctx.fillStyle = C.COLOR_GOLD;
       ctx.fillText("PANDUAN KONTROL & MEKANIKA", hx + 24, hy + 18);
 
-      const controls = [
-        ["W / A / S / D", "Bergerak 8 arah (Top-Down)"],
-        ["Shift Kiri (Tahan)", "Sprint (+40% Speed, 10 STA/s; 2x di lumpur)"],
-        ["Mouse Kursor", "Membidik arah tebasan dan skill"],
-        ["Klik Kiri (LMB)", "Serangan Pedang Ringan (5 STA, ditolak saat STA < 10)"],
-        ["Klik Kanan (RMB)", "Skill Berat Ash Cleave (30 STA)"],
-        ["Spasi", "Dodge Roll (15 STA) & Perfect Dodge Slow-Mo 1.5s"],
-        ["Tombol [E]", "Interaksi NPC, Peta Aell, Vektor, Gael, Portal"],
-        ["Tombol [B] / [I]", "Buka / Tutup Tas (Pakai potion / Equip senjata)"],
-        ["Tombol [1] - [4]", "Pakai Item/Boost di Kotak Hotbar Bawah (atau klik)"],
-        ["Tombol [TAB] / [F1]", "Ikon Minimap & Legenda / Tutorial Cepat"],
-        ["F11 / Tombol Layar", "Toggle Layar Penuh <-> Ukuran Normal (Responsif)"],
-        ["Tombol [ESC] / [H]", "Tutup menu / Buka Bantuan ini"],
-      ];
+      const touchMode = Boolean(Mobile && Mobile.isTouchMode);
+      const controls = touchMode
+        ? [
+            ["Analog Kiri", "Geser ibu jari untuk bergerak bebas 360 derajat"],
+            ["Tarik >80% Tepi", "Auto-Sprint otomatis tanpa tombol tambahan"],
+            ["Tombol SERANG", "Tebasan pedang (Auto-Aim musuh terdekat, 5 STA)"],
+            ["Tombol SKILL", "Ash Cleave AoE berat (30 STA)"],
+            ["Tombol DODGE", "Dodge Roll i-frame & Slow-Mo 1.5s (15 STA)"],
+            ["Tombol AKSI", "Bicara NPC, Api Unggun, Shop, & Portal"],
+            ["Slot Bawah 1-4", "Ketuk item/boost (HP, ATK+, DEF, Crit)"],
+            ["Menu Atas", "Tombol Tas / Peta / Info / Suara / Layar Penuh"],
+            ["Catatan GDD", "HP tidak pulih otomatis; dekati Api Putih (+HP)"],
+          ]
+        : [
+            ["W / A / S / D", "Bergerak 8 arah (Top-Down)"],
+            ["Shift Kiri (Tahan)", "Sprint (+40% Speed, 10 STA/s; 2x di lumpur)"],
+            ["Mouse Kursor", "Membidik arah tebasan dan skill"],
+            ["Klik Kiri (LMB)", "Serangan Pedang Ringan (5 STA, ditolak saat STA < 10)"],
+            ["Klik Kanan (RMB)", "Skill Berat Ash Cleave (30 STA)"],
+            ["Spasi", "Dodge Roll (15 STA) & Perfect Dodge Slow-Mo 1.5s"],
+            ["Tombol [E]", "Interaksi NPC, Peta Aell, Vektor, Gael, Portal"],
+            ["Tombol [B] / [I]", "Buka / Tutup Tas (Pakai potion / Equip senjata)"],
+            ["Tombol [1] - [4]", "Pakai Item/Boost di Kotak Hotbar Bawah (atau klik)"],
+            ["Tombol [TAB] / [F1]", "Ikon Minimap & Legenda / Tutorial Cepat"],
+            ["F11 / Tombol Layar", "Toggle Layar Penuh <-> Ukuran Normal (Responsif)"],
+            ["Tombol [ESC] / [H]", "Tutup menu / Buka Bantuan ini"],
+          ];
 
       for (let i = 0; i < controls.length; i++) {
         const cy = hy + 56 + i * 31;
         ctx.font = C.font(13, { bold: true });
         ctx.fillStyle = C.COLOR_GOLD;
-        ctx.fillText(controls[i][0], hx + 28, cy);
+        ctx.fillText(controls[i][0], hx + 24, cy);
         ctx.font = C.font(13);
         ctx.fillStyle = C.COLOR_WHITE;
-        ctx.fillText(controls[i][1], hx + 195, cy);
+        ctx.fillText(controls[i][1], hx + (viewW < 680 ? 155 : 195), cy);
       }
 
       ctx.font = C.font(12, { italic: true });
       ctx.fillStyle = C.COLOR_TEXT_MUTED;
       ctx.textAlign = "center";
-      ctx.fillText("[Tekan [H], [ESC], atau klik mana saja untuk kembali]", hx + hw / 2, hy + hh - 28);
+      ctx.fillText(touchMode ? "[Ketuk layar untuk kembali]" : "[Tekan [H], [ESC], atau klik mana saja untuk kembali]", hx + hw / 2, hy + hh - 28);
     }
 
     _drawGameOver(ctx, viewW, viewH) {
       ctx.fillStyle = "rgba(25, 5, 5, 0.82)";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const gw = 520;
+      const gw = Math.min(520, viewW - 28);
       const gh = 260;
       const gx = Math.floor((viewW - gw) / 2);
       const gy = Math.floor((viewH - gh) / 2);

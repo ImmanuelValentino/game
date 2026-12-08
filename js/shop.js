@@ -61,39 +61,53 @@
     }
 
     _getMerchantLayout(viewW, viewH) {
-      const panelW = 790;
-      const panelH = 490;
+      const compact = viewW < 820;
+      const panelW = compact ? Math.min(480, viewW - 24) : 790;
+      const panelH = compact ? Math.min(516, viewH - 24) : 490;
       const panelX = Math.floor((viewW - panelW) / 2);
       const panelY = Math.floor((viewH - panelH) / 2);
       const closeRect = { x: panelX + panelW - 40, y: panelY + 14, w: 26, h: 26 };
-      const colW = 362;
-      const rowH = 58;
       const rows = [];
-      for (let i = 0; i < this.merchantGoods.length; i++) {
-        const col = i % 2;
-        const row = Math.floor(i / 2);
-        const rx = panelX + 22 + col * (colW + 20);
-        const ry = panelY + 80 + row * (rowH + 10);
-        const rRect = { x: rx, y: ry, w: colW, h: rowH };
-        const buyBtn = { x: rx + colW - 84, y: ry + 12, w: 74, h: 34 };
-        rows.push({ item: this.merchantGoods[i], rRect, buyBtn });
+      if (compact) {
+        const colW = panelW - 36;
+        const rowH = 40;
+        const gap = 4;
+        for (let i = 0; i < this.merchantGoods.length; i++) {
+          const rx = panelX + 18;
+          const ry = panelY + 76 + i * (rowH + gap);
+          const rRect = { x: rx, y: ry, w: colW, h: rowH };
+          const buyBtn = { x: rx + colW - 76, y: ry + 6, w: 68, h: 28 };
+          rows.push({ item: this.merchantGoods[i], rRect, buyBtn, compact: true });
+        }
+      } else {
+        const colW = 362;
+        const rowH = 58;
+        for (let i = 0; i < this.merchantGoods.length; i++) {
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const rx = panelX + 22 + col * (colW + 20);
+          const ry = panelY + 80 + row * (rowH + 10);
+          const rRect = { x: rx, y: ry, w: colW, h: rowH };
+          const buyBtn = { x: rx + colW - 84, y: ry + 12, w: 74, h: 34 };
+          rows.push({ item: this.merchantGoods[i], rRect, buyBtn, compact: false });
+        }
       }
-      return { panelX, panelY, panelW, panelH, closeRect, rows };
+      return { panelX, panelY, panelW, panelH, closeRect, rows, compact };
     }
 
     _getBrogLayout(viewW, viewH) {
-      const panelW = 520;
+      const panelW = Math.min(520, viewW - 24);
       const panelH = 300;
       const panelX = Math.floor((viewW - panelW) / 2);
       const panelY = Math.floor((viewH - panelH) / 2);
       const closeRect = { x: panelX + panelW - 40, y: panelY + 14, w: 26, h: 26 };
-      const btn1 = { x: panelX + 40, y: panelY + 130, w: panelW - 80, h: 48 };
-      const btn2 = { x: panelX + 40, y: panelY + 194, w: panelW - 80, h: 48 };
+      const btn1 = { x: panelX + 30, y: panelY + 130, w: panelW - 60, h: 48 };
+      const btn2 = { x: panelX + 30, y: panelY + 194, w: panelW - 60, h: 48 };
       return { panelX, panelY, panelW, panelH, closeRect, btn1, btn2 };
     }
 
     _getVektorLayout(viewW, viewH) {
-      const panelW = 640;
+      const panelW = Math.min(640, viewW - 24);
       const panelH = 450;
       const panelX = Math.floor((viewW - panelW) / 2);
       const panelY = Math.floor((viewH - panelH) / 2);
@@ -288,13 +302,17 @@
 
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
-      ctx.font = C.font(19, { bold: true });
+      ctx.font = C.font(L.compact ? 16 : 19, { bold: true });
       ctx.fillStyle = C.COLOR_GOLD;
-      ctx.fillText("GAEL - PEDAGANG SENJATA & ARTEFAK", L.panelX + 24, L.panelY + 18);
+      ctx.fillText("GAEL - PEDAGANG SENJATA & ARTEFAK", L.panelX + 20, L.panelY + 16);
 
-      ctx.font = C.font(12, { italic: true });
+      ctx.font = C.font(L.compact ? 10 : 12, { italic: true });
       ctx.fillStyle = C.COLOR_TEXT_MUTED;
-      ctx.fillText('"Senjata yang tepat adalah pembeda hidup dan mati... asal kau sanggup membayarnya."', L.panelX + 24, L.panelY + 46);
+      ctx.fillText(
+        L.compact ? '"Senjata yang tepat adalah pembeda hidup dan mati."' : '"Senjata yang tepat adalah pembeda hidup dan mati... asal kau sanggup membayarnya."',
+        L.panelX + 20,
+        L.panelY + 44
+      );
 
       ctx.font = C.font(16, { bold: true });
       ctx.fillStyle = "#dc5050";
@@ -302,7 +320,7 @@
       ctx.textBaseline = "middle";
       ctx.fillText("X", L.closeRect.x + L.closeRect.w / 2, L.closeRect.y + L.closeRect.h / 2);
 
-      for (const { item, rRect, buyBtn } of L.rows) {
+      for (const { item, rRect, buyBtn, compact } of L.rows) {
         const hover = C.pointInRect(mx, my, rRect);
         const isCursed = (item.karma || 0) < 0;
         const bg = isCursed ? "#2c181e" : hover ? "#202230" : "#181a24";
@@ -311,13 +329,13 @@
 
         ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.font = C.font(12, { bold: true });
+        ctx.font = C.font(compact ? 11 : 12, { bold: true });
         ctx.fillStyle = isCursed ? "#ff6e6e" : C.COLOR_WHITE;
-        ctx.fillText(item.name, rRect.x + 10, rRect.y + 8);
+        ctx.fillText(item.name, rRect.x + 10, rRect.y + (compact ? 5 : 8));
 
-        ctx.font = C.font(10);
+        ctx.font = C.font(compact ? 9 : 10);
         ctx.fillStyle = C.COLOR_TEXT_MUTED;
-        ctx.fillText(item.desc, rRect.x + 10, rRect.y + 28);
+        ctx.fillText(item.desc, rRect.x + 10, rRect.y + (compact ? 22 : 28));
 
         const canAfford = player.gold >= item.cost;
         const bHover = C.pointInRect(mx, my, buyBtn);

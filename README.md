@@ -33,8 +33,11 @@ Buka browser dan kunjungi **`http://127.0.0.1:8080`**.
 
 ---
 
-## Kontrol Permainan
+## Kontrol Permainan (Laptop & HP Otomatis)
 
+Game otomatis mendeteksi apakah Anda bermain di **Laptop/Desktop** atau **HP (Layar Sentuh)** — mode ini juga bisa diganti manual lewat tombol `Mode: Laptop / HP (Sentuh)` di Layar Judul.
+
+### Mode Laptop / Desktop
 | Tombol / Input | Fungsi |
 | :--- | :--- |
 | `W` `A` `S` `D` / Panah | Bergerak 8 arah |
@@ -49,3 +52,9 @@ Buka browser dan kunjungi **`http://127.0.0.1:8080`**.
 | `F11` / `Alt+Enter` | Toggle Layar Penuh <-> Ukuran Normal (Responsif) |
 | `M` | Mute / Unmute Audio & Musik |
 | `R` | Bangkit di Api Unggun saat HP mencapai 0 |
+
+### Mode HP (Layar Sentuh / Mobile)
+- **Analog Virtual Kiri:** Geser ibu jari ke segala arah untuk bergerak (`>80%` tepi otomatis **Sprint**).
+- **Tombol Aksi Kanan:** **SERANG** (Auto-Aim ke musuh terdekat), **SKILL** (*Ash Cleave*), **DODGE**, dan **AKSI** (Bicara NPC, Simpan di Api Unggun, Toko, & Portal).
+- **Bar Utilitas Atas:** Ketuk **Tas**, **Peta**, **Info**, **Suara**, & **Layar** tanpa perlu keyboard.
+- **Hotbar Bawah `[1–4]`:** Ketuk langsung kotak ramuan/boost di bagian tengah bawah.

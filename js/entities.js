@@ -174,13 +174,15 @@
       };
     }
 
-    handleInput(keys) {
+    handleInput(keys, touchVec) {
       if (this.is_dead || this.is_rolling || this.stagger_timer > 0) {
         this.is_sprinting = false;
         return null;
       }
       let dx = 0.0;
       let dy = 0.0;
+      let touchSprint = false;
+
       if (keys.KeyW || keys.ArrowUp) dy -= 1.0;
       if (keys.KeyS || keys.ArrowDown) dy += 1.0;
       if (keys.KeyA || keys.ArrowLeft) dx -= 1.0;
@@ -190,23 +192,40 @@
         dx *= 0.7071;
         dy *= 0.7071;
       }
+
+      if (touchVec && (touchVec.dx !== 0 || touchVec.dy !== 0)) {
+        dx = touchVec.dx;
+        dy = touchVec.dy;
+        touchSprint = Boolean(touchVec.isSprinting);
+      }
+
       this.is_moving = dx !== 0 || dy !== 0;
 
-      if (dx > 0) this.direction = "east";
-      else if (dx < 0) this.direction = "west";
-      else if (dy < 0) this.direction = "north";
-      else if (dy > 0) this.direction = "south";
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        if (dx > 0) this.direction = "east";
+        else if (dx < 0) this.direction = "west";
+      } else {
+        if (dy < 0) this.direction = "north";
+        else if (dy > 0) this.direction = "south";
+      }
 
-      const wantsSprint = (keys.ShiftLeft || keys.ShiftRight) && this.is_moving && this.stamina > 2.0;
+      const wantsSprint = (keys.ShiftLeft || keys.ShiftRight || touchSprint) && this.is_moving && this.stamina > 2.0;
       this.is_sprinting = Boolean(wantsSprint);
 
-      if (keys.Space && this.roll_cd_timer <= 0) {
-        if (this.stamina >= C.DODGE_ROLL_STAMINA) {
-          this.startRoll(dx, dy);
-          return null;
-        }
+      if (keys.Space) {
+        this.triggerDodge([dx, dy]);
+        if (this.is_rolling) return null;
       }
       return [dx, dy];
+    }
+
+    triggerDodge(moveVec) {
+      if (this.is_dead || this.is_rolling || this.stagger_timer > 0) return false;
+      if (this.roll_cd_timer > 0 || this.stamina < C.DODGE_ROLL_STAMINA) return false;
+      const mx = moveVec ? moveVec[0] : 0;
+      const my = moveVec ? moveVec[1] : 0;
+      this.startRoll(mx, my);
+      return true;
     }
 
     startRoll(moveDx, moveDy) {

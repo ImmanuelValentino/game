@@ -2,6 +2,7 @@
   "use strict";
 
   const C = global.OakhavenConfig;
+  const Mobile = global.OakhavenMobile;
   const Assets = global.OakhavenAssets;
   const AudioMgr = global.OakhavenAudio;
   const SaveSys = global.OakhavenSave;
@@ -49,6 +50,7 @@
     }
 
     async init() {
+      Mobile.refreshDetection();
       this._resizeCanvas();
       this._bindEvents();
 
@@ -75,7 +77,7 @@
     }
 
     _resizeCanvas() {
-      const [lw, lh] = C.computeLogicalSize(window.innerWidth, window.innerHeight);
+      const [lw, lh] = C.computeLogicalSize(window.innerWidth, window.innerHeight, Mobile.isTouchMode);
       this.viewW = lw;
       this.viewH = lh;
       if (this.canvas.width !== lw) this.canvas.width = lw;
@@ -127,6 +129,7 @@
       this.player.vel_x = 0.0;
       this.player.vel_y = 0.0;
       this.combatMgr.clearTransientEntities();
+      Mobile.resetInput();
 
       const bgmName = cfg.bgm || (targetMap === "map1safeworld.tmx" ? "bgm_village" : "bgm_dungeon");
       AudioMgr.playMusic(bgmName, targetMap === "map1safeworld.tmx" ? 0.28 : 0.25);
@@ -209,7 +212,7 @@
         const pages = [
           "Ethan... Syukurlah Aell berhasil membawamu keluar dari Rawa Kematian.",
           "Para penyintas tersebar di seluruh kota: Vektor di barat laut (Bengkel Skill), Brog di kedai barat, Gael di pelabuhan barat daya (Toko Boost), dan Aell di pos timur!",
-          "Perhatikan Minimap [TAB] di pojok kanan atas untuk melihat ikon mereka. Di dalam Dungeon 1-4, HP tidak pulih otomatis—cari Api Putih di sudut map atau bawa Ramuan dari Gael!",
+          "Perhatikan Minimap di pojok kanan atas untuk melihat ikon mereka. Di dalam Dungeon 1-4, HP tidak pulih otomatis—cari Api Putih di sudut map atau bawa Ramuan dari Gael!",
         ];
         const choices = [
           [
@@ -240,7 +243,7 @@
       if (name === "Kapten Penjaga Gerbang") {
         const pages = [
           "Gerbang Ekspedisi ini menuju Stage 1: Rawa Kematian tempat Jenderal Gargantua menunggu.",
-          "Manfaatkan pohon mati/pilar untuk berlindung dari proyektil musuh, dan gunakan [Spasi] untuk Perfect Dodge Slow-Mo!",
+          "Manfaatkan pohon mati/pilar untuk berlindung dari proyektil musuh, dan gunakan Dodge Roll untuk memicu Slow-Mo!",
           "Kau juga bisa menggunakan Peta Kartografi Aell untuk melompat cepat ke bioma yang sudah terbuka.",
         ];
         const choices = [
@@ -260,7 +263,7 @@
       if (name.startsWith("Leo")) {
         const pages = [
           "Kak Ethan! Api Unggun di alun-alun itu selalu menghangatkan kami sejak desa terbakar.",
-          "Kalau stamina kakak habis di bawah 10, serangan bakal tertahan (Fatigue)! Tekan [2] buat minum Tonik Stamina cepat.",
+          "Kalau stamina kakak habis di bawah 10, serangan bakal tertahan (Fatigue)! Ketuk kotak [2] di bawah buat minum Tonik Stamina cepat.",
         ];
         this.dialogueSys.startDialogue(name, pages, nearbyNpc.portraitKey);
         return;
@@ -325,8 +328,62 @@
       return best;
     }
 
+    _getCamera() {
+      return C.computeClampedCamera(
+        this.player.x + 24 - this.viewW / 2,
+        this.player.y + 24 - this.viewH / 2,
+        this.map.width,
+        this.map.height,
+        this.viewW,
+        this.viewH
+      );
+    }
+
+    _performCombatAction(isSkill, aimPos) {
+      const [camX, camY] = this._getCamera();
+      const tierMult = (C.STAGE_CONFIGS[this.currentMap] && C.STAGE_CONFIGS[this.currentMap].tier_mult) || 1.0;
+      const aliveBefore = new Set(this.targets.filter((t) => t.isAlive()));
+
+      const attacked = isSkill
+        ? this.combatMgr.performSkill(this.player, aimPos, camX, camY, this.targets, this.inventory, tierMult)
+        : this.combatMgr.performAttack(this.player, aimPos, camX, camY, this.targets, this.inventory, tierMult);
+
+      if (attacked) {
+        const killedNow = [];
+        for (const t of aliveBefore) {
+          if (!t.isAlive()) killedNow.push(t);
+        }
+        if (killedNow.length > 0 && this._processKillQuests(killedNow) === "trigger_ending") {
+          this.endingScene = new EndingScene(this.player);
+          this.gameState = "ENDING";
+        }
+      }
+    }
+
+    _handleUtilityAction(action) {
+      if (action === "bag") {
+        if (!this.dialogueSys.isOpen && !this.shopMgr.isAnyOpen() && !this.worldMapUi.isOpen) {
+          this.inventory.toggle();
+        }
+      } else if (action === "map") {
+        if (this.worldMapUi.isOpen) this.worldMapUi.close();
+        else this.uiMgr.toggleMinimap();
+      } else if (action === "help") {
+        this.uiMgr.toggleHelp();
+      } else if (action === "mute") {
+        AudioMgr.toggleMute();
+      } else if (action === "fullscreen") {
+        this.toggleFullscreen();
+      }
+    }
+
     _bindEvents() {
-      window.addEventListener("resize", () => this._resizeCanvas());
+      window.addEventListener("resize", () => {
+        const prev = Mobile.isTouchMode;
+        Mobile.refreshDetection();
+        if (prev !== Mobile.isTouchMode) Mobile.resetInput();
+        this._resizeCanvas();
+      });
       document.addEventListener("fullscreenchange", () => {
         this.isFullscreen = Boolean(document.fullscreenElement);
         this._resizeCanvas();
@@ -335,32 +392,61 @@
       this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
       this.canvas.addEventListener("pointermove", (e) => {
-        this.mousePos = this._toLogical(e.clientX, e.clientY);
+        const [lx, ly] = this._toLogical(e.clientX, e.clientY);
+        if (e.pointerType === "mouse") {
+          this.mousePos = [lx, ly];
+        }
+        if (this.gameState === "PLAYING" && Mobile.isTouchMode) {
+          Mobile.moveJoystick(e.pointerId, lx, ly);
+        }
       });
 
-      this.canvas.addEventListener("mousedown", (e) => {
+      this.canvas.addEventListener("pointerup", (e) => {
+        Mobile.endJoystick(e.pointerId);
+      });
+      this.canvas.addEventListener("pointercancel", (e) => {
+        Mobile.endJoystick(e.pointerId);
+      });
+
+      this.canvas.addEventListener("pointerdown", (e) => {
         AudioMgr.unlock();
+        const wasTouch = Mobile.isTouchMode;
+        Mobile.onPointerTypeObserved(e.pointerType);
+        if (!wasTouch && Mobile.isTouchMode) {
+          this._resizeCanvas();
+        }
+
         const [lx, ly] = this._toLogical(e.clientX, e.clientY);
         this.mousePos = [lx, ly];
+        const isPrimary = e.pointerType !== "mouse" || e.button === 0;
+        const isRightClick = e.pointerType === "mouse" && e.button === 2;
 
-        if (this.gameState === "TITLE" && this.titleScene && e.button === 0) {
+        if (this.gameState === "TITLE" && this.titleScene && isPrimary) {
           const act = this.titleScene.handleClick(lx, ly, this.viewW, this.viewH);
           if (act === "toggle_fullscreen") this.toggleFullscreen();
-          else if (act === "new_game") this._startNewGame();
+          else if (act === "toggle_device_mode") {
+            Mobile.toggleMode();
+            this._resizeCanvas();
+          } else if (act === "new_game") this._startNewGame();
           else if (act === "continue") this._continueGame();
           return;
         }
 
-        if (this.gameState === "PROLOG" && this.prologScene && e.button === 0) {
-          if (this.prologScene.handleClick() === "done") {
+        if (this.gameState === "PROLOG" && this.prologScene && isPrimary) {
+          if (this.prologScene.handleClick(lx, ly, this.viewW, this.viewH) === "done") {
             this.gameState = "PLAYING";
             AudioMgr.playMusic("bgm_village", 0.28);
-            this.uiMgr.showNotification("Selamat datang di Hub Oakhaven! Bicara dengan Elara atau jelajahi kota [TAB].", 4.5);
+            this.uiMgr.showNotification(
+              Mobile.isTouchMode
+                ? "Selamat datang! Geser kiri untuk jalan, ketuk AKSI di dekat Elara!"
+                : "Selamat datang di Hub Oakhaven! Bicara dengan Elara atau jelajahi kota [TAB].",
+              4.5
+            );
           }
           return;
         }
 
-        if (this.gameState === "ENDING" && this.endingScene && e.button === 0) {
+        if (this.gameState === "ENDING" && this.endingScene && isPrimary) {
           const act = this.endingScene.handleClick(lx, ly, this.viewW, this.viewH);
           if (act === "hub") {
             this.player.heal(this.player.max_hp);
@@ -378,7 +464,7 @@
         if (this.gameState !== "PLAYING") return;
 
         if (this.player.is_dead) {
-          if (e.button === 0 && C.pointInRect(lx, ly, this.uiMgr.getRespawnButtonRect(this.viewW, this.viewH))) {
+          if (isPrimary && C.pointInRect(lx, ly, this.uiMgr.getRespawnButtonRect(this.viewW, this.viewH))) {
             this._doRespawn();
           }
           return;
@@ -388,7 +474,6 @@
           this.uiMgr.showHelp = false;
           return;
         }
-
         if (this.dialogueSys.isOpen) {
           this.dialogueSys.handleClick(lx, ly, this.viewW, this.viewH);
           return;
@@ -406,14 +491,25 @@
           return;
         }
 
-        if (e.button === 0 && this.uiMgr.showTutorialCard && this.viewW >= 820) {
-          if (C.pointInRect(lx, ly, this.uiMgr.getTutorialCloseRect(this.viewW, this.viewH))) {
-            this.uiMgr.showTutorialCard = false;
+        if (isPrimary) {
+          const utilAction = Mobile.hitUtilityButton(lx, ly, this.viewW);
+          if (utilAction) {
+            this._handleUtilityAction(utilAction);
             return;
           }
-        }
 
-        if (e.button === 0) {
+          if (this.uiMgr.showMinimap && C.pointInRect(lx, ly, this.uiMgr.getMinimapRect(this.viewW))) {
+            this.uiMgr.toggleMinimap();
+            return;
+          }
+
+          if (!Mobile.isTouchMode && this.uiMgr.showTutorialCard && this.viewW >= 820) {
+            if (C.pointInRect(lx, ly, this.uiMgr.getTutorialCloseRect(this.viewW, this.viewH))) {
+              this.uiMgr.showTutorialCard = false;
+              return;
+            }
+          }
+
           const hbRects = this.uiMgr.getHotbarItemRects(this.viewW, this.viewH);
           for (let i = 0; i < hbRects.length; i++) {
             if (C.pointInRect(lx, ly, hbRects[i])) {
@@ -421,36 +517,45 @@
               return;
             }
           }
+
+          const nearbyNpc = this._findNearbyNpc();
+          if (nearbyNpc) {
+            const pRect = this.uiMgr.getInteractionPromptRect(this.viewW, this.viewH, nearbyNpc);
+            if (pRect && C.pointInRect(lx, ly, pRect)) {
+              this._handleNpcInteraction(nearbyNpc);
+              return;
+            }
+          }
+
+          if (Mobile.isTouchMode) {
+            const touchAction = Mobile.hitActionButton(lx, ly, this.viewW, this.viewH, nearbyNpc);
+            if (touchAction) {
+              const [camX, camY] = this._getCamera();
+              const aimPos = Mobile.computeSmartAimScreenPos(this.player, this.targets, camX, camY);
+              if (touchAction === "attack") this._performCombatAction(false, aimPos);
+              else if (touchAction === "skill") this._performCombatAction(true, aimPos);
+              else if (touchAction === "dodge") {
+                const dirVec = Mobile.dx !== 0 || Mobile.dy !== 0 ? [Mobile.dx, Mobile.dy] : Mobile.lastMoveDir;
+                this.player.triggerDodge(dirVec);
+              } else if (touchAction === "interact") {
+                this._handleNpcInteraction(nearbyNpc);
+              }
+              return;
+            }
+
+            if (Mobile.tryStartJoystick(e.pointerId, lx, ly, this.viewW, this.viewH)) {
+              return;
+            }
+          }
         }
 
-        // Combat click
-        const [camX, camY] = C.computeClampedCamera(
-          this.player.x + 24 - this.viewW / 2,
-          this.player.y + 24 - this.viewH / 2,
-          this.map.width,
-          this.map.height,
-          this.viewW,
-          this.viewH
-        );
-        const tierMult = (C.STAGE_CONFIGS[this.currentMap] && C.STAGE_CONFIGS[this.currentMap].tier_mult) || 1.0;
-        const aliveBefore = new Set(this.targets.filter((t) => t.isAlive()));
-
-        let attacked = false;
-        if (e.button === 0) {
-          attacked = this.combatMgr.performAttack(this.player, this.mousePos, camX, camY, this.targets, this.inventory, tierMult);
-        } else if (e.button === 2) {
-          attacked = this.combatMgr.performSkill(this.player, this.mousePos, camX, camY, this.targets, this.inventory, tierMult);
-        }
-
-        if (attacked) {
-          const killedNow = [];
-          for (const t of aliveBefore) {
-            if (!t.isAlive()) killedNow.push(t);
-          }
-          if (killedNow.length > 0 && this._processKillQuests(killedNow) === "trigger_ending") {
-            this.endingScene = new EndingScene(this.player);
-            this.gameState = "ENDING";
-          }
+        // Desktop Mouse Combat (or fallback tap on right playfield)
+        if (!Mobile.isTouchMode && (isPrimary || isRightClick)) {
+          this._performCombatAction(isRightClick, this.mousePos);
+        } else if (Mobile.isTouchMode && isPrimary && lx > this.viewW * 0.48) {
+          const [camX, camY] = this._getCamera();
+          const aimPos = Mobile.computeSmartAimScreenPos(this.player, this.targets, camX, camY);
+          this._performCombatAction(false, aimPos);
         }
       });
 
@@ -575,6 +680,7 @@
     _updatePlaying(dt) {
       this.uiMgr.update(dt);
       this.dialogueSys.update(dt);
+      Mobile.update(dt);
 
       const overlayBlocking =
         this.dialogueSys.isOpen ||
@@ -586,9 +692,11 @@
       const enemyDt = this.player.perfect_dodge_slowmo_timer > 0 ? dt * 0.38 : dt;
 
       if (!overlayBlocking && !this.player.is_dead) {
-        const moveDir = this.player.handleInput(this.keys);
+        const touchVec = Mobile.getMovementVector();
+        const moveDir = this.player.handleInput(this.keys, touchVec);
         this.player.update(dt, this.map, moveDir, this.combatMgr);
       } else {
+        Mobile.resetInput();
         this.player.update(dt, this.map, null, this.combatMgr);
       }
 
@@ -612,14 +720,7 @@
       ctx.fillStyle = C.COLOR_BG;
       ctx.fillRect(0, 0, this.viewW, this.viewH);
 
-      const [baseCamX, baseCamY] = C.computeClampedCamera(
-        this.player.x + 24 - this.viewW / 2,
-        this.player.y + 24 - this.viewH / 2,
-        this.map.width,
-        this.map.height,
-        this.viewW,
-        this.viewH
-      );
+      const [baseCamX, baseCamY] = this._getCamera();
       const [sx, sy] = this.combatMgr.getShakeOffset();
       const camX = baseCamX + sx;
       const camY = baseCamY + sy;
@@ -648,7 +749,8 @@
         this.npcs,
         this.targets,
         this.inventory,
-        this.currentMap
+        this.currentMap,
+        this.isFullscreen
       );
 
       if (this.inventory.isOpen) {

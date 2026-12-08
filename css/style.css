@@ -9,17 +9,22 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
   background-color: #0f0e17;
   color: #ebebf0;
   font-family: "Segoe UI", Arial, sans-serif;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #game-canvas {
   display: block;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
   background-color: #0f0e17;
   cursor: crosshair;
   image-rendering: pixelated;

@@ -29,6 +29,7 @@ Seluruh fitur GDD inti (5 bioma & 5 bos, 2-fase Final Boss, NPC Vektor/Aell/Gael
 - [x] **REST Save API Strict PHP 7.2:** `api/health.php`, `api/save.php` (`POST` JSON ter-sanitasi `player_id` dengan `LOCK_EX`), dan `api/load.php` (`GET`) menggunakan sintaks ketat PHP 7.2 (tanpa MySQL, siap upload ke `public_html` cPanel) + sinkronisasi otomatis `localStorage` di [js/storage.js](js/storage.js).
 - [x] **Keamanan cPanel:** Proteksi langsung folder [saves/](saves/) via [saves/.htaccess](saves/.htaccess) (`Require all denied`), penonaktifan *directory listing* via [.htaccess](.htaccess), dan isolasi file save runtime di [.gitignore](.gitignore).
 
-### 4.4 Pembersihan & Verifikasi Staging
+### 4.4 Pembersihan, Dukungan Dual-Device (HP & Laptop), & Cloud Deployment Render
 - [x] **Bersihkan File Python & TMX dari `main`:** Menghapus `main.py`, `src/`, `tests/`, `tools/`, `.tmx/.tsx`, dan aset mentah yang sudah di-bake agar branch `main` murni siap hosting web.
-- [x] **Verifikasi Teknis & Live Staging:** Validasi `php -l` seluruh skrip PHP, `node --check` seluruh modul JS, uji HTTP save/load pada server staging `php -S 127.0.0.1:8080`, dan uji visual interaktif di browser langsung.
+- [x] **Deteksi Perangkat HP vs Laptop & Kontrol Sentuh ([js/mobile.js](js/mobile.js), [js/config.js](js/config.js), [css/style.css](css/style.css)):** Deteksi otomatis perangkat sentuh + toggle manual `Mode: HP (Sentuh)` / `Mode: Laptop`, penskalaan layar Portrait/Landscape ponsel, Analog Virtual Joystick + Auto-Sprint (`>80%`), Smart Auto-Aim musuh, tombol **SERANG / SKILL / DODGE / AKSI**, bar utilitas (`Tas`, `Peta`, `Info`, `Suara`, `Layar`), tombol *Lewati Prolog*, dan Toko Gael 1-kolom pada layar sempit.
+- [x] **Deploy Cloud PHP 7.2 Apache ([Dockerfile](Dockerfile), [render.yaml](render.yaml)):** Ter-deploy live di `https://ashes-of-oakhaven.onrender.com` dengan image `php:7.2-apache`, `.htaccess`, dan health check `/api/health.php`.

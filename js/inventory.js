@@ -475,11 +475,12 @@
     _getLayout(viewW, viewH) {
       const cols = 4;
       const rows = Math.floor(this.maxSlots / cols);
-      const slotSize = 56;
-      const spacing = 10;
-      const padding = 24;
-      const headerH = 44;
-      const footerH = 54;
+      const compactH = viewH < 600;
+      const slotSize = compactH ? 46 : 56;
+      const spacing = compactH ? 8 : 10;
+      const padding = compactH ? 18 : 24;
+      const headerH = compactH ? 38 : 44;
+      const footerH = compactH ? 46 : 54;
       const panelW = padding * 2 + cols * slotSize + (cols - 1) * spacing;
       const panelH = headerH + rows * slotSize + (rows - 1) * spacing + footerH + padding;
       const panelX = Math.floor((viewW - panelW) / 2);
@@ -487,7 +488,7 @@
       const closeRect = { x: panelX + panelW - 36, y: panelY + 12, w: 24, h: 24 };
       const slotsStartX = panelX + padding;
       const slotsStartY = panelY + headerH;
-      return { cols, rows, slotSize, spacing, panelW, panelH, panelX, panelY, closeRect, slotsStartX, slotsStartY };
+      return { cols, rows, slotSize, spacing, panelW, panelH, panelX, panelY, closeRect, slotsStartX, slotsStartY, compactH };
     }
 
     handleClick(lx, ly, player, combatMgr, viewW, viewH) {
@@ -524,11 +525,11 @@
       C.drawRoundedRect(ctx, L.panelX, L.panelY, L.panelW, L.panelH, 12, C.COLOR_PANEL_BG, C.COLOR_PANEL_BORDER, 2);
       C.drawRoundedRect(ctx, L.panelX + 4, L.panelY + 4, L.panelW - 8, L.panelH - 8, 10, null, C.COLOR_PANEL_BORDER_LIGHT, 1);
 
-      ctx.font = C.font(16, { bold: true });
+      ctx.font = C.font(L.compactH ? 14 : 16, { bold: true });
       ctx.fillStyle = C.COLOR_GOLD;
       ctx.textBaseline = "top";
       ctx.textAlign = "left";
-      ctx.fillText("TAS PENYINTAS (BACKPACK)", L.panelX + 20, L.panelY + 13);
+      ctx.fillText("TAS PENYINTAS", L.panelX + 18, L.panelY + 12);
 
       ctx.font = C.font(15, { bold: true });
       ctx.fillStyle = "#dc5050";
@@ -581,21 +582,21 @@
         }
       }
 
-      const fy = L.panelY + L.panelH - 52;
+      const fy = L.panelY + L.panelH - (L.compactH ? 44 : 52);
       ctx.textBaseline = "top";
-      ctx.font = C.font(12, { bold: true });
+      ctx.font = C.font(L.compactH ? 11 : 12, { bold: true });
       ctx.textAlign = "left";
       ctx.fillStyle = C.COLOR_GOLD;
-      ctx.fillText(`Gold: ${player.gold}`, L.panelX + 24, fy);
+      ctx.fillText(`Gold: ${player.gold}`, L.panelX + 18, fy);
       ctx.fillStyle = C.COLOR_ASH;
-      ctx.fillText(`Ash: ${player.monster_ash}`, L.panelX + 116, fy);
+      ctx.fillText(`Ash: ${player.monster_ash}`, L.panelX + Math.round(L.panelW * 0.38), fy);
       ctx.fillStyle = C.COLOR_TEXT_ACCENT;
-      ctx.fillText(`SKL: ${player.skill_points}`, L.panelX + 206, fy);
+      ctx.fillText(`SKL: ${player.skill_points}`, L.panelX + Math.round(L.panelW * 0.68), fy);
 
-      ctx.font = C.font(10);
+      ctx.font = C.font(L.compactH ? 9 : 10);
       ctx.fillStyle = C.COLOR_TEXT_MUTED;
       ctx.textAlign = "center";
-      ctx.fillText("[Klik Slot]: Pakai / Equip   |   [B]: Tutup", L.panelX + L.panelW / 2, fy + 22);
+      ctx.fillText("[Ketuk Slot]: Pakai / Equip   |   [X]: Tutup", L.panelX + L.panelW / 2, fy + (L.compactH ? 18 : 22));
 
       if (hoveredSlot && ITEM_DATABASE[hoveredSlot.id]) {
         const item = ITEM_DATABASE[hoveredSlot.id];
